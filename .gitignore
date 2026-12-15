@@ -1,5 +1,19 @@
-.env            # il file con le password vere: mai in Git
-node_modules/   # le dipendenze scaricate: pesanti e ricreabili con pnpm install
-.venv/          # ambiente virtuale Python, servirà per l'AI engine
-dist/           # codice JavaScript prodotto dalla compilazione
-data/           # file caricati in locale, serviranno più avanti
+# configurazione locale con i segreti
+.env
+# dipendenze scaricate
+node_modules/
+# output di compilazione
+dist/
+*.tsbuildinfo
+# Python
+.venv/
+__pycache__/
+# file caricati in locale
+data/
+# client Prisma, si rigenera dallo schema
+apps/platform-api/src/generated/
+# configurazioni per assistenti AI create dai generatori (da rivedere)
+.agents/
+.claude/
+.windsurf/
+skills-lock.json
