@@ -1,0 +1,139 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"   // dove viene scritto il client generato
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["app"]                     // Prisma gestisce solo lo schema "app"
+}
+
+// Stati possibili, salvati come tipo ENUM di PostgreSQL
+enum DocumentStatus {
+  UPLOADED
+  PROCESSING
+  INDEXED
+  FAILED
+
+  @@schema("app")
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+
+  @@schema("app")
+}
+
+model Workspace {
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  collections Collection[]
+  documents   Document[]
+  queries     QueryRun[]
+
+  @@map("workspaces")
+  @@schema("app")
+}
+
+model Collection {
+  id          String     @id @default(uuid()) @db.Uuid
+  workspaceId String     @map("workspace_id") @db.Uuid
+  name        String
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  documents   Document[]
+
+  @@unique([workspaceId, name])          // nome unico dentro un workspace
+  @@map("collections")
+  @@schema("app")
+}
+
+model Document {
+  id               String         @id @default(uuid()) @db.Uuid
+  workspaceId      String         @map("workspace_id") @db.Uuid
+  collectionId     String         @map("collection_id") @db.Uuid
+  name             String
+  mimeType         String         @map("mime_type")
+  storageKey       String         @map("storage_key")
+  sha256           String
+  language         String                         // "italian" o "english"
+  status           DocumentStatus @default(UPLOADED)
+  activeGeneration Int?           @map("active_generation")  // quale indicizzazione è interrogabile
+  errorMessage     String?        @map("error_message")
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace  Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  collection Collection     @relation(fields: [collectionId], references: [id], onDelete: Restrict)
+  jobs       IngestionJob[]
+  sources    QuerySource[]
+
+  @@unique([collectionId, sha256])       // impedisce lo stesso file due volte nella collection
+  @@index([workspaceId, collectionId])
+  @@map("documents")
+  @@schema("app")
+}
+
+model IngestionJob {
+  id         String    @id @default(uuid()) @db.Uuid
+  documentId String    @map("document_id") @db.Uuid
+  generation Int
+  status     JobStatus @default(PENDING)
+  attempts   Int       @default(0)
+  error      String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz(3)
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, generation])
+  @@index([status])
+  @@map("ingestion_jobs")
+  @@schema("app")
+}
+
+model QueryRun {
+  id           String   @id @default(uuid()) @db.Uuid
+  workspaceId  String   @map("workspace_id") @db.Uuid
+  question     String
+  answer       String?
+  answerable   Boolean?
+  model        String?
+  latencyMs    Int?     @map("latency_ms")
+  inputTokens  Int?     @map("input_tokens")
+  outputTokens Int?     @map("output_tokens")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  sources   QuerySource[]
+
+  @@index([workspaceId, createdAt])
+  @@map("queries")
+  @@schema("app")
+}
+
+model QuerySource {
+  id           String  @id @default(uuid()) @db.Uuid
+  queryId      String  @map("query_id") @db.Uuid
+  documentId   String? @map("document_id") @db.Uuid
+  documentName String  @map("document_name")
+  chunkId      String  @map("chunk_id") @db.Uuid        // volutamente senza chiave esterna
+  label        String                                    // "S1", "S2"...
+  pageNumber   Int?    @map("page_number")
+  sectionPath  String? @map("section_path")
+  excerpt      String?                                   // copia del passaggio citato
+  vectorRank   Int?    @map("vector_rank")
+  ftsRank      Int?    @map("fts_rank")
+  cited        Boolean @default(false)
+
+  query    QueryRun  @relation(fields: [queryId], references: [id], onDelete: Cascade)
+  document Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+
+  @@index([queryId])
+  @@map("query_sources")
+  @@schema("app")
+}
