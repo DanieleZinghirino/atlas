@@ -1,18 +1,18 @@
-name: atlas
-services:
-  db:
-    image: pgvector/pgvector:0.8.6-pg18
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:?}
+name: atlas                         # nome del progetto Compose, usato come prefisso (atlas-db-1)
+services:                           # elenco dei container da avviare
+  db:                               # il nostro unico servizio si chiama db
+    image: pgvector/pgvector:0.8.6-pg18   # PostgreSQL 18 con pgvector 0.8.6, versione fissata
+    environment:                    # variabili d'ambiente passate al container
+      POSTGRES_USER: ${POSTGRES_USER:?}      # prende il valore dal file .env; il ? ferma tutto se manca
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       POSTGRES_DB: ${POSTGRES_DB:?}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:5432:5432"       # porta del tuo PC : porta nel container; 127.0.0.1 = solo dal tuo PC
     volumes:
-      - pgdata:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
-      interval: 5s
-      retries: 10
+      - pgdata:/var/lib/postgresql  # il volume pgdata è montato dove PostgreSQL salva i dati
+    healthcheck:                    # come capire se il database è davvero pronto
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]  # comando che interroga PostgreSQL
+      interval: 5s                  # lo ripete ogni 5 secondi
+      retries: 10                   # dopo 10 fallimenti consecutivi segna il container unhealthy
 volumes:
-  pgdata:
+  pgdata:                           # dichiara il volume: spazio gestito da Docker che sopravvive ai container

@@ -1,5 +1,5 @@
-.env
-node_modules/
-.venv/
-dist/
-data/
+.env            # il file con le password vere: mai in Git
+node_modules/   # le dipendenze scaricate: pesanti e ricreabili con pnpm install
+.venv/          # ambiente virtuale Python, servirà per l'AI engine
+dist/           # codice JavaScript prodotto dalla compilazione
+data/           # file caricati in locale, serviranno più avanti
