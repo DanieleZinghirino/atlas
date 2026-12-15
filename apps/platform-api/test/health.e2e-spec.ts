@@ -1,45 +1,48 @@
-import type { INestApplication } from '@nestjs/common';  // solo il tipo
-import { Test } from '@nestjs/testing';                  // utilità di NestJS per costruire app di prova
-import request from 'supertest';                         // libreria che invia richieste HTTP alle app
-// Funzioni di Vitest: 'describe' raggruppa, 'it' definisce un test, 'expect' verifica,
-// beforeAll/afterAll sono azioni da eseguire prima e dopo tutti i test.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-// Il "../" sale di una cartella: da test/ a apps/platform-api/, poi entra in src/.
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
 
-// Gruppo di test chiamato "Health". La funzione freccia contiene tutto il gruppo.
+// Costruisce l'app di prova. Se riceve un "finto" PrismaService, lo usa al
+// posto di quello vero: overrideProvider sostituisce un provider nel test.
+async function createApp(fakePrisma?: unknown): Promise<INestApplication> {
+  let builder = Test.createTestingModule({ imports: [AppModule] });
+  if (fakePrisma) {
+    builder = builder.overrideProvider(PrismaService).useValue(fakePrisma);
+  }
+  const moduleRef = await builder.compile();
+  const app = moduleRef.createNestApplication();
+  configureApp(app);
+  await app.init();
+  return app;
+}
+
 describe('Health', () => {
-  // Dichiara la variabile fuori dalle funzioni, così beforeAll e i test la condividono.
-  // "let" perché le verrà assegnato un valore più tardi.
   let app: INestApplication;
 
-  // Eseguito una volta prima dei test. "async" permette di usare "await" dentro.
-  beforeAll(async () => {
-    // Costruisce un modulo di prova che importa il vero AppModule; compile() lo prepara.
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    // Crea l'applicazione da quel modulo.
-    app = moduleRef.createNestApplication();
-    // Applica la stessa configurazione dell'app vera (il prefisso api/v1).
-    configureApp(app);
-    // Inizializza l'app (registra i percorsi) senza metterla in ascolto su una porta.
-    await app.init();
+  // Dopo ogni test chiude l'app (se è stata creata).
+  afterEach(async () => {
+    await app?.close();
   });
 
-  // Eseguito una volta dopo i test: chiude l'applicazione e libera le risorse.
-  afterAll(async () => {
-    await app.close();
-  });
-
-  // Un singolo test, con una descrizione leggibile.
-  it('GET /api/v1/health returns ok', async () => {
-    // Invia una richiesta GET all'app e aspetta la risposta.
+  it('GET /api/v1/health returns ok when the database answers', async () => {
+    app = await createApp(); // usa il database vero: Docker deve essere acceso
     const res = await request(app.getHttpServer()).get('/api/v1/health');
-    // Verifica che lo status HTTP sia esattamente 200. toBe confronta valori semplici.
     expect(res.status).toBe(200);
-    // Verifica che il corpo sia un oggetto uguale a quello atteso. toEqual confronta il contenuto.
-    expect(res.body).toEqual({ status: 'ok' });
+    expect(res.body).toEqual({ status: 'ok', database: 'up' });
+  });
+
+  it('GET /api/v1/health returns 503 when the database fails', async () => {
+    // vi.fn() crea una funzione finta; mockRejectedValue la fa fallire.
+    const fakePrisma = {
+      $queryRaw: vi.fn().mockRejectedValue(new Error('db down')),
+    };
+    app = await createApp(fakePrisma);
+    const res = await request(app.getHttpServer()).get('/api/v1/health');
+    expect(res.status).toBe(503);
+    expect(res.body).toMatchObject({ database: 'down' });
   });
 });

@@ -1,9 +1,7 @@
-// Module è il decoratore che trasforma una classe in un modulo NestJS.
 import { Module } from '@nestjs/common';
-// Importa il controller appena scritto. Il percorso è relativo (./ = stessa cartella)
+import { PrismaModule } from '../prisma/prisma.module.js';
 import { HealthController } from './health.controller.js';
 
-// Il modulo dichiara quali controller contiene. Le graffe sono un oggetto di configurazione.
-@Module({ controllers: [HealthController] })
-// La classe è vuota: serve solo da contenitore per il decoratore.
+// "imports": HealthController ha bisogno di PrismaService, che arriva da PrismaModule.
+@Module({ imports: [PrismaModule], controllers: [HealthController] })
 export class HealthModule {}
